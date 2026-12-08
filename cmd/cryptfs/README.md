@@ -2,7 +2,7 @@
 
 `cryptfs` offers a command line utility for encrypting / decrypting files.
 
-The command line tool supports AES encryption and Base64 encoding only. It does not support GPG, Vault, gzip compression, HMAC or the streaming (CRFS) format.
+The command line tool supports AES and GPG encryption and Base64 encoding only. It does not support Vault, gzip compression, HMAC or the streaming (CRFS) format.
 
 ### Install
 
@@ -24,6 +24,12 @@ Usage of cryptfs:
     	Filepath to load and attempt decryption
   -encrypt string
     	Filepath to load and attempt encryption
+  -gpg-password-file string
+    	Filepath of the GPG private key password. Use '-' to read it from stdin.
+  -gpg-private-key string
+    	Filepath of an ASCII-armored GPG private key used to decrypt
+  -gpg-public-key string
+    	Filepath of an ASCII-armored GPG public key used to encrypt
   -output string
     	Optional filepath to write final contents into
   -verbose
@@ -50,6 +56,18 @@ $ cryptfs -encrypt coder.go -verbose -aes 1234567887654321 -base64 -output foo.e
 $ cryptfs -decrypt foo.enc -verbose -aes 1234567887654321 -base64
 ... (output)
 ```
+
+#### GPG
+
+Use `-gpg-public-key` to encrypt and `-gpg-private-key` to decrypt. Keys must be ASCII-armored (`gpg --armor --export` / `--export-secret-keys`). If the private key has a password, put it in a file and pass `-gpg-password-file`, or use `-gpg-password-file -` to read it from stdin. A trailing newline is ignored.
+
+```
+$ cryptfs -encrypt coder.go -gpg-public-key public.asc -output foo.enc
+$ cryptfs -decrypt foo.enc -gpg-private-key private.asc -gpg-password-file password.txt
+... (output)
+```
+
+When both keys are given the data is signed on encryption and the signature is verified on decryption. `-gpg-*` flags cannot be combined with `-aes` (or the `AES_KEY` environment variable). Reading keys from a GPG keyring is not supported. See the [library README](../../README.md) for the GPG wire format and its compatibility limits with the `gpg` tool.
 
 ## Getting help
 
