@@ -18,6 +18,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -44,6 +45,10 @@ var (
 Configure AES encryption with the specified key. Can also be a filepath.
 Prefix value with 'base64:' to decode key. Defaults to the AES_KEY environment variable.
 `))
+
+	flagGPGPublicKey    = flag.String("gpg-public-key", "", "Filepath of an ASCII-armored GPG public key used to encrypt")
+	flagGPGPrivateKey   = flag.String("gpg-private-key", "", "Filepath of an ASCII-armored GPG private key used to decrypt")
+	flagGPGPasswordFile = flag.String("gpg-password-file", "", "Filepath of the GPG private key password. Use '-' to read it from stdin.")
 )
 
 func main() {
@@ -114,11 +119,17 @@ func setupCryptfs() (*cryptfs.FS, error) {
 	var cc cryptfs.Cryptor
 	var err error
 
+	useGPG := *flagGPGPublicKey != "" || *flagGPGPrivateKey != ""
+
 	switch {
+	case useGPG && *flagAES != "":
+		return nil, errors.New("conflicting keys, use either -aes or the -gpg-* flags")
+	case useGPG:
+		cc, err = openGPGCryptor(*flagGPGPublicKey, *flagGPGPrivateKey, *flagGPGPasswordFile)
 	case *flagAES != "":
 		cc, err = openAESCryptor(*flagAES)
 	default:
-		return nil, errors.New("no key specified, use -aes or set the AES_KEY environment variable")
+		return nil, errors.New("no key specified, use -aes, -gpg-public-key, -gpg-private-key or set the AES_KEY environment variable")
 	}
 	if err != nil {
 		return nil, err
@@ -160,6 +171,45 @@ func openAESCryptor(pathOrValue string) (*cryptfs.AESCryptor, error) {
 	cc, err := cryptfs.NewAESCryptor(key)
 	cryptfs.Clear(key)
 	return cc, err
+}
+
+func openGPGCryptor(publicKeyPath, privateKeyPath, passwordFile string) (cryptfs.Cryptor, error) {
+	if passwordFile != "" && privateKeyPath == "" {
+		return nil, errors.New("-gpg-password-file requires -gpg-private-key")
+	}
+
+	var password []byte
+	if passwordFile != "" {
+		var err error
+		password, err = readPassword(passwordFile)
+		if err != nil {
+			return nil, fmt.Errorf("GPG password: %w", err)
+		}
+		defer cryptfs.Clear(password)
+	}
+
+	switch {
+	case publicKeyPath != "" && privateKeyPath != "":
+		return cryptfs.NewGPGCryptorFile(publicKeyPath, privateKeyPath, password)
+	case publicKeyPath != "":
+		return cryptfs.NewGPGEncryptorFile(publicKeyPath)
+	default:
+		return cryptfs.NewGPGDecryptorFile(privateKeyPath, password)
+	}
+}
+
+func readPassword(path string) ([]byte, error) {
+	var bs []byte
+	var err error
+	if path == "-" {
+		bs, err = io.ReadAll(os.Stdin)
+	} else {
+		bs, err = os.ReadFile(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(bs, "\r\n"), nil
 }
 
 // readFile will return the contents of pathOrValue on the local filesystem
