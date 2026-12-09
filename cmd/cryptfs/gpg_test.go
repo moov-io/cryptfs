@@ -168,9 +168,9 @@ func TestGPG_Errors(t *testing.T) {
 		pass    string
 		wantErr string
 	}{
-		{name: "missing public key", pub: missing, wantErr: "no such file"},
-		{name: "missing private key", priv: missing, pass: passwordFile, wantErr: "no such file"},
-		{name: "missing public key with private key", pub: missing, priv: testPrivateKey, pass: passwordFile, wantErr: "no such file"},
+		{name: "missing public key", pub: missing, wantErr: "open " + missing},
+		{name: "missing private key", priv: missing, pass: passwordFile, wantErr: "open " + missing},
+		{name: "missing public key with private key", pub: missing, priv: testPrivateKey, pass: passwordFile, wantErr: "open " + missing},
 		{name: "missing password file", priv: testPrivateKey, pass: missing, wantErr: "GPG password"},
 		{name: "wrong password", priv: testPrivateKey, pass: wrongPasswordFile, wantErr: "decrypting private key failed"},
 		{name: "password without private key", pub: testPublicKey, pass: passwordFile, wantErr: "requires -gpg-private-key"},
