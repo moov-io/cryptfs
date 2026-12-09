@@ -20,6 +20,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -169,15 +170,18 @@ func TestGPG_Errors(t *testing.T) {
 		priv    string
 		pass    string
 		wantErr string
+		wantIs  error
 	}{
-		{name: "missing public key", pub: missing, wantErr: "no such file"},
-		{name: "missing private key", priv: missing, pass: passwordFile, wantErr: "no such file"},
-		{name: "missing public key with private key", pub: missing, priv: testPrivateKey, pass: passwordFile, wantErr: "no such file"},
+		{name: "missing public key", pub: missing, wantIs: fs.ErrNotExist},
+		{name: "missing private key", priv: missing, pass: passwordFile, wantIs: fs.ErrNotExist},
+		{name: "missing public key with private key", pub: missing, priv: testPrivateKey, pass: passwordFile, wantIs: fs.ErrNotExist},
 		{name: "missing password file", priv: testPrivateKey, pass: missing, wantErr: "GPG password"},
 		{name: "wrong password", priv: testPrivateKey, pass: wrongPasswordFile, wantErr: "decrypting private key failed"},
 		{name: "password without private key", pub: testPublicKey, pass: passwordFile, wantErr: "requires -gpg-private-key"},
 		{name: "aes with public key", aes: "1234567887654321", pub: testPublicKey, wantErr: "conflicting keys"},
 		{name: "aes with private key", aes: "1234567887654321", priv: testPrivateKey, pass: passwordFile, wantErr: "conflicting keys"},
+		{name: "password with no keys", pass: passwordFile, wantErr: "requires -gpg-private-key"},
+		{name: "aes with password only", aes: "1234567887654321", pass: passwordFile, wantErr: "conflicting keys"},
 		{name: "public key file is garbage", pub: writeTemp(t, "garbage", []byte("not a key")), wantErr: "no armored data found"},
 	}
 	for _, tc := range cases {
@@ -185,7 +189,13 @@ func TestGPG_Errors(t *testing.T) {
 			setGPGFlags(t, tc.aes, tc.pub, tc.priv, tc.pass)
 
 			cc, err := setupCryptfs()
-			require.ErrorContains(t, err, tc.wantErr)
+			require.Error(t, err)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+			if tc.wantIs != nil {
+				require.ErrorIs(t, err, tc.wantIs)
+			}
 			require.Nil(t, cc)
 		})
 	}
