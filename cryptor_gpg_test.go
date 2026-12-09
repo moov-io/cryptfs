@@ -18,11 +18,18 @@
 package cryptfs
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/stretchr/testify/require"
+
+	"github.com/moov-io/cryptfs/internal/gpgx"
 )
 
 func TestCryptorGPG(t *testing.T) {
@@ -78,4 +85,130 @@ func TestCryptorGPGError(t *testing.T) {
 	bs, err = dd.decrypt([]byte("hello, world"))
 	require.Error(t, err)
 	require.Len(t, bs, 0)
+}
+
+func gpgTestKeys(t *testing.T) (openpgp.EntityList, openpgp.EntityList, Cryptor) {
+	t.Helper()
+
+	dir := filepath.Join("internal", "gpgx", "testdata")
+	pub, err := gpgx.ReadArmoredKeyFile(filepath.Join(dir, "key.pub"))
+	require.NoError(t, err)
+	priv, err := gpgx.ReadPrivateKeyFile(filepath.Join(dir, "key.priv"), []byte("password"))
+	require.NoError(t, err)
+	cc, err := NewGPGCryptorFile(filepath.Join(dir, "key.pub"), filepath.Join(dir, "key.priv"), []byte("password"))
+	require.NoError(t, err)
+	return pub, priv, cc
+}
+
+func armorSignature(t *testing.T, raw []byte) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+	w, err := armor.Encode(&buf, "PGP SIGNATURE", nil)
+	require.NoError(t, err)
+	_, err = w.Write(raw)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+func TestCryptorGPGCombinedKeys(t *testing.T) {
+	pub, priv, cc := gpgTestKeys(t)
+	plaintext := []byte("hello, world")
+
+	attacker, err := openpgp.NewEntity("attacker", "", "attacker@example.com", nil)
+	require.NoError(t, err)
+
+	signedByAttacker, err := gpgx.Sign(plaintext, openpgp.EntityList{attacker})
+	require.NoError(t, err)
+
+	var unsigned bytes.Buffer
+	aw, err := armor.Encode(&unsigned, "PGP SIGNATURE", nil)
+	require.NoError(t, err)
+	lw, err := packet.SerializeLiteral(aw, false, "", 0)
+	require.NoError(t, err)
+	_, err = lw.Write(plaintext)
+	require.NoError(t, err)
+	require.NoError(t, lw.Close())
+	require.NoError(t, aw.Close())
+
+	signedByKnown, err := gpgx.Sign(plaintext, priv)
+	require.NoError(t, err)
+	block, err := armor.Decode(bytes.NewReader(signedByKnown))
+	require.NoError(t, err)
+	raw, err := io.ReadAll(block.Body)
+	require.NoError(t, err)
+	tampered := bytes.Clone(raw)
+	tampered[bytes.Index(tampered, plaintext)] ^= 0xff
+
+	tests := []struct {
+		name    string
+		inner   []byte
+		want    []byte
+		wantErr string
+	}{
+		{name: "signed by configured key", inner: signedByKnown, want: plaintext},
+		{name: "unsigned message", inner: unsigned.Bytes(), wantErr: "not signed by a known public key"},
+		{name: "signed by unknown key", inner: signedByAttacker, wantErr: "not signed by a known public key"},
+		{name: "tampered message", inner: armorSignature(t, tampered), wantErr: "signature verification error"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			enc, err := gpgx.Encrypt(tc.inner, pub)
+			require.NoError(t, err)
+
+			got, err := cc.(*GPGCryptor).decrypt(enc)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.Nil(t, got)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestCryptorGPGRoundtripCombinedKeys(t *testing.T) {
+	_, _, cc := gpgTestKeys(t)
+
+	enc, err := cc.(*GPGCryptor).encrypt([]byte("hello, world"))
+	require.NoError(t, err)
+
+	got, err := cc.(*GPGCryptor).decrypt(enc)
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello, world"), got)
+}
+
+func TestCryptorGPGRoundtripCombinedKeysSigningSubkey(t *testing.T) {
+	entity, err := openpgp.NewEntity("subkey", "", "subkey@example.com", nil)
+	require.NoError(t, err)
+	require.NoError(t, entity.AddSigningSubkey(nil))
+
+	cc := &GPGCryptor{
+		publicKeys:  openpgp.EntityList{entity},
+		privateKeys: openpgp.EntityList{entity},
+	}
+
+	enc, err := cc.encrypt([]byte("hello, world"))
+	require.NoError(t, err)
+
+	got, err := cc.decrypt(enc)
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello, world"), got)
+}
+
+func TestCryptorGPGPrivateKeyOnlyAcceptsUnsigned(t *testing.T) {
+	dir := filepath.Join("internal", "gpgx", "testdata")
+	ee, err := NewGPGEncryptorFile(filepath.Join(dir, "key.pub"))
+	require.NoError(t, err)
+	dd, err := NewGPGDecryptorFile(filepath.Join(dir, "key.priv"), []byte("password"))
+	require.NoError(t, err)
+
+	enc, err := ee.(*GPGCryptor).encrypt([]byte("hello, world"))
+	require.NoError(t, err)
+
+	got, err := dd.(*GPGCryptor).decrypt(enc)
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello, world"), got)
 }

@@ -27,7 +27,10 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/stretchr/testify/require"
+
+	"github.com/moov-io/cryptfs/internal/gpgx"
 )
 
 var (
@@ -236,4 +239,32 @@ func TestGPG_WrongDirection(t *testing.T) {
 	require.NoError(t, err)
 	_, err = encrypt(cc, input)
 	require.ErrorContains(t, err, "missing public keys")
+}
+
+func TestGPG_CombinedKeysRejectUnsignedFile(t *testing.T) {
+	passwordFile := writeTemp(t, "password", []byte("password"))
+	plaintext := []byte("hello, gpg")
+
+	pub, err := gpgx.ReadArmoredKeyFile(testPublicKey)
+	require.NoError(t, err)
+
+	var unsigned bytes.Buffer
+	aw, err := armor.Encode(&unsigned, "PGP SIGNATURE", nil)
+	require.NoError(t, err)
+	lw, err := packet.SerializeLiteral(aw, false, "", 0)
+	require.NoError(t, err)
+	_, err = lw.Write(plaintext)
+	require.NoError(t, err)
+	require.NoError(t, lw.Close())
+	require.NoError(t, aw.Close())
+
+	enc, err := gpgx.Encrypt(unsigned.Bytes(), pub)
+	require.NoError(t, err)
+
+	setGPGFlags(t, "", testPublicKey, testPrivateKey, passwordFile)
+	cc, err := setupCryptfs()
+	require.NoError(t, err)
+	dec, err := decrypt(cc, writeTemp(t, "enc.txt", enc))
+	require.ErrorContains(t, err, "not signed by a known public key")
+	require.Nil(t, dec)
 }
