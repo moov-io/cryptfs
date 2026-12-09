@@ -119,7 +119,7 @@ func setupCryptfs() (*cryptfs.FS, error) {
 	var cc cryptfs.Cryptor
 	var err error
 
-	useGPG := *flagGPGPublicKey != "" || *flagGPGPrivateKey != ""
+	useGPG := *flagGPGPublicKey != "" || *flagGPGPrivateKey != "" || *flagGPGPasswordFile != ""
 
 	switch {
 	case useGPG && *flagAES != "":
