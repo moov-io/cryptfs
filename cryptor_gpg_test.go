@@ -180,6 +180,24 @@ func TestCryptorGPGRoundtripCombinedKeys(t *testing.T) {
 	require.Equal(t, []byte("hello, world"), got)
 }
 
+func TestCryptorGPGRoundtripCombinedKeysSigningSubkey(t *testing.T) {
+	entity, err := openpgp.NewEntity("subkey", "", "subkey@example.com", nil)
+	require.NoError(t, err)
+	require.NoError(t, entity.AddSigningSubkey(nil))
+
+	cc := &GPGCryptor{
+		publicKeys:  openpgp.EntityList{entity},
+		privateKeys: openpgp.EntityList{entity},
+	}
+
+	enc, err := cc.encrypt([]byte("hello, world"))
+	require.NoError(t, err)
+
+	got, err := cc.decrypt(enc)
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello, world"), got)
+}
+
 func TestCryptorGPGPrivateKeyOnlyAcceptsUnsigned(t *testing.T) {
 	dir := filepath.Join("internal", "gpgx", "testdata")
 	ee, err := NewGPGEncryptorFile(filepath.Join(dir, "key.pub"))
