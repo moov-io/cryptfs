@@ -91,13 +91,35 @@ func roundtrip(t *testing.T, plaintext []byte) ([]byte, error) {
 func TestGPG_Roundtrip(t *testing.T) {
 	passwordFile := writeTemp(t, "password", []byte("password\n"))
 
-	t.Run("public and private key", func(t *testing.T) {
-		setGPGFlags(t, "", testPublicKey, testPrivateKey, passwordFile)
+	tests := []struct {
+		name           string
+		base64         bool
+		unprotectedKey bool
+	}{
+		{name: "public and private key"},
+		{name: "base64", base64: true},
+		{name: "key without password", unprotectedKey: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.base64 {
+				prev := *flagBase64
+				t.Cleanup(func() { *flagBase64 = prev })
+				*flagBase64 = true
+			}
 
-		dec, err := roundtrip(t, []byte("hello, gpg"))
-		require.NoError(t, err)
-		require.Equal(t, "hello, gpg", string(dec))
-	})
+			pub, priv, pass := testPublicKey, testPrivateKey, passwordFile
+			if tc.unprotectedKey {
+				pub, priv = generateKeyPair(t, "")
+				pass = ""
+			}
+			setGPGFlags(t, "", pub, priv, pass)
+
+			dec, err := roundtrip(t, []byte("hello, gpg"))
+			require.NoError(t, err)
+			require.Equal(t, "hello, gpg", string(dec))
+		})
+	}
 
 	t.Run("separate encrypt and decrypt invocations", func(t *testing.T) {
 		input := writeTemp(t, "plain.txt", []byte("hello, gpg"))
@@ -113,26 +135,6 @@ func TestGPG_Roundtrip(t *testing.T) {
 		cc, err = setupCryptfs()
 		require.NoError(t, err)
 		dec, err := decrypt(cc, writeTemp(t, "enc.txt", enc))
-		require.NoError(t, err)
-		require.Equal(t, "hello, gpg", string(dec))
-	})
-
-	t.Run("base64", func(t *testing.T) {
-		prev := *flagBase64
-		t.Cleanup(func() { *flagBase64 = prev })
-		*flagBase64 = true
-		setGPGFlags(t, "", testPublicKey, testPrivateKey, passwordFile)
-
-		dec, err := roundtrip(t, []byte("hello, gpg"))
-		require.NoError(t, err)
-		require.Equal(t, "hello, gpg", string(dec))
-	})
-
-	t.Run("key without password", func(t *testing.T) {
-		pub, priv := generateKeyPair(t, "")
-		setGPGFlags(t, "", pub, priv, "")
-
-		dec, err := roundtrip(t, []byte("hello, gpg"))
 		require.NoError(t, err)
 		require.Equal(t, "hello, gpg", string(dec))
 	})
