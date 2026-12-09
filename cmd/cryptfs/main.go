@@ -54,22 +54,17 @@ Prefix value with 'base64:' to decode key. Defaults to the AES_KEY environment v
 func main() {
 	flag.Parse()
 
-	output := setupOutput(*flagOutput)
-	defer output.Close()
-
 	// Determine what action to take
+	var out []byte
 	switch {
 	case *flagDecrypt != "":
 		cc, err := setupCryptfs()
 		if err != nil {
 			log.Fatalf("ERROR creating cryptfs: %v", err)
 		}
-		out, err := decrypt(cc, *flagDecrypt)
+		out, err = decrypt(cc, *flagDecrypt)
 		if err != nil {
 			log.Fatalf("ERROR during decryption: %v", err)
-		}
-		if _, err := output.Write(out); err != nil {
-			log.Fatalf("ERROR writing output: %v", err)
 		}
 
 	case *flagEncrypt != "":
@@ -77,16 +72,22 @@ func main() {
 		if err != nil {
 			log.Fatalf("ERROR creating cryptfs: %v", err)
 		}
-		out, err := encrypt(cc, *flagEncrypt)
+		out, err = encrypt(cc, *flagEncrypt)
 		if err != nil {
 			log.Fatalf("ERROR during encryption: %v", err)
-		}
-		if _, err := output.Write(out); err != nil {
-			log.Fatalf("ERROR writing output: %v", err)
 		}
 
 	default:
 		log.Fatalf("ERROR: no action specified")
+	}
+
+	// Open the output only after the action succeeds, so that an error
+	// does not truncate an existing output file.
+	output := setupOutput(*flagOutput)
+	defer output.Close()
+
+	if _, err := output.Write(out); err != nil {
+		log.Fatalf("ERROR writing output: %v", err)
 	}
 }
 
