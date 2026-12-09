@@ -225,3 +225,21 @@ func TestGPG_WrongDirection(t *testing.T) {
 	_, err = encrypt(cc, input)
 	require.ErrorContains(t, err, "missing public keys")
 }
+
+func TestGPG_CombinedKeysRejectUnsignedFile(t *testing.T) {
+	passwordFile := writeTemp(t, "password", []byte("password"))
+	input := writeTemp(t, "plain.txt", []byte("hello, gpg"))
+
+	setGPGFlags(t, "", testPublicKey, "", "")
+	cc, err := setupCryptfs()
+	require.NoError(t, err)
+	enc, err := encrypt(cc, input)
+	require.NoError(t, err)
+
+	setGPGFlags(t, "", testPublicKey, testPrivateKey, passwordFile)
+	cc, err = setupCryptfs()
+	require.NoError(t, err)
+	dec, err := decrypt(cc, writeTemp(t, "enc.txt", enc))
+	require.Error(t, err)
+	require.Nil(t, dec)
+}

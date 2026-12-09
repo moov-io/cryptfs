@@ -114,7 +114,7 @@ Other constructors:
 
 - `NewGPGEncryptorFile(publicKeyPath)` / `NewGPGEncryptor(io.Reader)`: encrypt only. Written files are not signed.
 - `NewGPGDecryptorFile(privateKeyPath, password)` / `NewGPGDecryptor(io.Reader, password)`: decrypt only. Signatures are not checked.
-- `NewGPGCryptorFile(publicKeyPath, privateKeyPath, password)` / `NewGPGCryptor(publicKey, privateKey io.Reader, password)`: encrypt and decrypt.
+- `NewGPGCryptorFile(publicKeyPath, privateKeyPath, password)` / `NewGPGCryptor(publicKey, privateKey io.Reader, password)`: encrypt and decrypt. Decryption fails unless the inner message is signed by the configured public key.
 
 **Wire format and compatibility with the `gpg` CLI**
 

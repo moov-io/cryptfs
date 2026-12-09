@@ -152,25 +152,24 @@ func (c *GPGCryptor) decrypt(data []byte) ([]byte, error) {
 			return nil, fmt.Errorf("gpg: failed to read PGP message: %w", err)
 		}
 
-		if signer.SignedBy != nil {
-			cleartext, err := io.ReadAll(signer.UnverifiedBody)
-			if err != nil {
-				return nil, fmt.Errorf("gpg: failed to read signed message body: %w", err)
-			}
-
-			if !signedByKnownKey(c.publicKeys, signer.SignedBy) {
-				return nil, errors.New("gpg: signature verification failed: public key fingerprint does not match the expected fingerprint")
-			}
-
-			if signer.SignatureError != nil {
-				return nil, fmt.Errorf("gpg: signature verification error: %w", signer.SignatureError)
-			}
-
-			return cleartext, nil
-		} else {
-			// No signature found, return the decrypted data as is
-			return decryptedData, nil
+		if signer.SignedBy == nil {
+			return nil, errors.New("gpg: message is not signed by a known public key")
 		}
+
+		cleartext, err := io.ReadAll(signer.UnverifiedBody)
+		if err != nil {
+			return nil, fmt.Errorf("gpg: failed to read signed message body: %w", err)
+		}
+
+		if !signedByKnownKey(c.publicKeys, signer.SignedBy) {
+			return nil, errors.New("gpg: signature verification failed: public key fingerprint does not match the expected fingerprint")
+		}
+
+		if signer.SignatureError != nil {
+			return nil, fmt.Errorf("gpg: signature verification error: %w", signer.SignatureError)
+		}
+
+		return cleartext, nil
 	}
 
 	return decryptedData, nil
