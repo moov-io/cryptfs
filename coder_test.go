@@ -52,4 +52,28 @@ func TestCoder__Base64(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, data, plain)
+
+	withNewlines := append(append([]byte{}, encoded...), '\r', '\n')
+	plain, err = cc.decode(withNewlines)
+	require.NoError(t, err)
+	require.Equal(t, data, plain)
+}
+
+func TestCoder__Base64RevealTrailingNewline(t *testing.T) {
+	cc, err := NewAESCryptor([]byte("1111111111111111"))
+	require.NoError(t, err)
+
+	fsys, err := New(cc)
+	require.NoError(t, err)
+	fsys.SetCoder(Base64())
+
+	want := []byte("hello, world")
+	sealed, err := fsys.Disfigure(want)
+	require.NoError(t, err)
+
+	// Appending a single '\n' increases RawStdEncoding.DecodedLen(55) from 40 to 41,
+	// so failing to slice dbuf[:n] passes a trailing 0x00 byte into decryption.
+	got, err := fsys.Reveal(append(sealed, '\n'))
+	require.NoError(t, err)
+	require.Equal(t, want, got)
 }

@@ -62,9 +62,9 @@ func (c *base64Coder) encode(data []byte) ([]byte, error) {
 
 func (c *base64Coder) decode(data []byte) ([]byte, error) {
 	dbuf := make([]byte, base64.RawStdEncoding.DecodedLen(len(data)))
-	_, err := base64.RawStdEncoding.Decode(dbuf, data)
+	n, err := base64.RawStdEncoding.Decode(dbuf, data)
 	if err != nil {
 		return nil, fmt.Errorf("base64 decode: %w", err)
 	}
-	return dbuf, nil
+	return dbuf[:n], nil
 }
