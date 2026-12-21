@@ -13,7 +13,7 @@
 </p>
 
 [![GoDoc](https://godoc.org/github.com/moov-io/cryptfs?status.svg)](https://godoc.org/github.com/moov-io/cryptfs)
-[![Build Status](https://github.com/moov-io/cryptfs/workflows/Go/badge.svg)](https://github.com/moov-io/cryptfs/actions)
+[![Build Status](https://github.com/moov-io/cryptfs/actions/workflows/cgo.yml/badge.svg)](https://github.com/moov-io/cryptfs/actions)
 [![Coverage Status](https://codecov.io/gh/moov-io/cryptfs/branch/master/graph/badge.svg)](https://codecov.io/gh/moov-io/cryptfs)
 [![Go Report Card](https://goreportcard.com/badge/github.com/moov-io/cryptfs)](https://goreportcard.com/report/github.com/moov-io/cryptfs)
 [![Repo Size](https://img.shields.io/github/languages/code-size/moov-io/cryptfs?label=project%20size)](https://github.com/moov-io/cryptfs)
@@ -449,7 +449,7 @@ Twitter [@moov](https://twitter.com/moov)	| You can follow Moov.io's Twitter fee
 
 ## Contributing
 
-Yes please! Please review our [Contributing guide](https://github.com/moov-io/ach/blob/master/CONTRIBUTING.md) and [Code of Conduct](https://github.com/moov-io/ach/blob/master/CODE_OF_CONDUCT.md) to get started! Checkout our [issues for first time contributors](https://github.com/moov-io/cryptfs/contribute) for something to help out with.
+Yes please! Please review our [Contributing guide](https://github.com/moov-io/.github/blob/master/.github/CONTRIBUTING.md) and [Code of Conduct](https://github.com/moov-io/.github/blob/master/.github/CODE_OF_CONDUCT.md) to get started! Checkout our [issues for first time contributors](https://github.com/moov-io/cryptfs/contribute) for something to help out with.
 
 This project uses [Go Modules](https://go.dev/blog/using-go-modules) and Go v1.26 or newer. See [Golang's install instructions](https://golang.org/doc/install) for help setting up Go. You can download the source code and we offer [tagged and released versions](https://github.com/moov-io/cryptfs/releases/latest) as well. We highly recommend you use a tagged release for production.
 
