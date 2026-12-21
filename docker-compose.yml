@@ -1,5 +1,3 @@
-version: '3'
-
 services:
   vault:
     image: hashicorp/vault:2.2
