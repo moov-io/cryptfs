@@ -121,6 +121,7 @@ Other constructors:
 When a private key is set, `GPGCryptor` signs the data, ASCII-armors the signed message (`-----BEGIN PGP SIGNATURE-----`), encrypts that armored message, and ASCII-armors the result (`-----BEGIN PGP MESSAGE-----`). This format has these limits:
 
 - `gpg -d` on a file written with a private key gives the inner armored signed message, not the plaintext. Run `gpg -d` a second time on that output to get the plaintext.
+- `NewGPGDecryptorFile` does not check signatures. If the file was signed (written with a private key), decryption succeeds. It returns the inner signed message, not the plaintext. The inner message starts with `-----BEGIN PGP SIGNATURE-----`. To get the plaintext and verify the signature, use `NewGPGCryptorFile` with both keys.
 - Decryption accepts only ASCII-armored input. Binary files from `gpg -e` (without `-a`) fail with `error decoding armored message: EOF`.
 - `NewGPGCryptorFile` expects the nested signed format. Files from `gpg -a -e` or `gpg -a -e -s` fail with `failed to decode armored message: EOF`.
 - For armored files from partners that use the `gpg` CLI, use `NewGPGDecryptorFile`.
@@ -162,7 +163,9 @@ When an HMAC key is set, cryptfs calculates an HMAC-SHA256 of the encrypted data
 <details>
 <summary>Configuration (JSON or YAML)</summary>
 
-`FromConfig` creates an `*FS` from a `cryptfs.Config`. Set only one of `aes`, `gpg` or `vault`.
+`FromConfig` creates an `*FS` from a `cryptfs.Config`. Set exactly one of `none`, `aes`, `gpg` or `vault` under `encryption`. `FromConfig` returns an error if no encryption method is set or if more than one is set. Set `none: true` to disable encryption explicitly.
+
+An AES `key`, or the content of a `keyPath` file, can start with `base64:` to give a standard base64 encoded key. A `keyPath` file can end with a newline. The newline is removed only when the key does not have a valid length (16, 24 or 32 bytes) and the remaining bytes have a valid length or start with `base64:`.
 
 ```yaml
 compression:
@@ -181,14 +184,17 @@ encryption:
   #   token:
   #     token: "myroot"
   #   keyName: "testkey"
+  # none: true # disable encryption explicitly
 encoding:
   base64: true
 hmacKey: "change-me-to-a-random-secret"
 ```
 
 ```go
-var conf cryptfs.Config
-if err := yaml.Unmarshal(data, &conf); err != nil { // or json.Unmarshal
+// ParseConfig decodes YAML or JSON. It returns an error for an unknown field.
+// yaml.Unmarshal and json.Unmarshal into a cryptfs.Config also reject unknown fields.
+conf, err := cryptfs.ParseConfig(data)
+if err != nil {
     return err
 }
 fsys, err := cryptfs.FromConfig(conf)
@@ -196,6 +202,16 @@ if err != nil {
     return err
 }
 ```
+
+Alternatively, `FromFile` reads and decodes a YAML or JSON config file:
+
+```go
+fsys, err := cryptfs.FromFile("config.yaml")
+```
+
+If you decode a larger configuration document with a different decoder, for example a decoder based on mapstructure, configure that decoder to report unused fields.
+
+Do not embed `cryptfs.Config` as an anonymous field. `UnmarshalYAML` and `UnmarshalJSON` then apply to the outer struct and reject its other fields. Use a named field.
 
 </details>
 

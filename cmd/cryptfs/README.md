@@ -18,6 +18,7 @@ Usage of cryptfs:
   -aes string
     	Configure AES encryption with the specified key. Can also be a filepath.
     	Prefix value with 'base64:' to decode key.
+    	Prefer a key file. A key given on the command line is visible in the process list.
   -base64
     	Configure Base64 encoding
   -decrypt string
@@ -43,17 +44,23 @@ $ export AES_KEY=base64:$(openssl rand -base64 32)
 $ cryptfs -encrypt coder.go -base64 -output foo.enc
 ```
 
+Prefer a key file or the `AES_KEY` environment variable. Do not put the key directly after `-aes` on the command line. Other users on the same machine can see command line arguments in the process list.
+
+A key file can end with a newline. The newline is removed only when the key does not have a valid length and the remaining bytes have a valid length (16, 24 or 32 bytes) or start with `base64:`. A raw binary key with a valid length is not changed, even if its last byte is a newline byte.
+
+`-output` creates the output file with mode `0600`, so only the owner can read it. If the output file exists, its mode is changed to `0600`. If the mode cannot be changed, the command stops with an error.
+
 #### Encryption
 
 ```
-$ cryptfs -encrypt coder.go -verbose -aes 1234567887654321 -base64 -output foo.enc
+$ cryptfs -encrypt coder.go -verbose -aes aes.key -base64 -output foo.enc
 2022/03/09 14:37:09 DEBUG Preparing foo.enc for output
 ```
 
 #### Decryption
 
 ```
-$ cryptfs -decrypt foo.enc -verbose -aes 1234567887654321 -base64
+$ cryptfs -decrypt foo.enc -verbose -aes aes.key -base64
 ... (output)
 ```
 
@@ -67,7 +74,7 @@ $ cryptfs -decrypt foo.enc -gpg-private-key private.asc -gpg-password-file passw
 ... (output)
 ```
 
-When both keys are given the data is signed on encryption and the signature is verified on decryption. `-gpg-*` flags cannot be combined with `-aes` (or the `AES_KEY` environment variable). Reading keys from a GPG keyring is not supported. See the [library README](../../README.md) for the GPG wire format and its compatibility limits with the `gpg` tool.
+When both keys are given the data is signed on encryption and the signature is verified on decryption. If you decrypt such a file with only `-gpg-private-key`, the command succeeds. But it writes the inner signed message, not the plaintext. The inner message starts with `-----BEGIN PGP SIGNATURE-----`. Give both `-gpg-public-key` and `-gpg-private-key` to verify the signature and get the plaintext. `-gpg-*` flags cannot be combined with `-aes` (or the `AES_KEY` environment variable). Reading keys from a GPG keyring is not supported. See the [library README](../../README.md) for the GPG wire format and its compatibility limits with the `gpg` tool.
 
 ## Getting help
 

@@ -41,9 +41,10 @@ var (
 	flagBase64 = flag.Bool("base64", false, "Configure Base64 encoding")
 
 	// Cryptor flags
-	flagAES = flag.String("aes", os.Getenv("AES_KEY"), strings.TrimSpace(`
+	flagAES = flag.String("aes", "", strings.TrimSpace(`
 Configure AES encryption with the specified key. Can also be a filepath.
 Prefix value with 'base64:' to decode key. Defaults to the AES_KEY environment variable.
+Prefer a key file. A key given on the command line is visible in the process list.
 `))
 
 	flagGPGPublicKey    = flag.String("gpg-public-key", "", "Filepath of an ASCII-armored GPG public key used to encrypt")
@@ -53,6 +54,10 @@ Prefix value with 'base64:' to decode key. Defaults to the AES_KEY environment v
 
 func main() {
 	flag.Parse()
+
+	// Read AES_KEY after flag parsing so -help does not print the key.
+	// An explicit empty -aes keeps AES unset while AES_KEY is in the environment.
+	applyAESKeyFromEnv(aesFlagSet())
 
 	// Determine what action to take
 	var out []byte
@@ -104,14 +109,51 @@ func setupOutput(flagValue string) io.WriteCloser {
 		return nopCloser{Writer: os.Stdout}
 	}
 
-	fd, err := os.Create(flagValue)
+	// Output files can contain decrypted plaintext, so limit access to the owner.
+	// Open the file without truncating it first. Use O_RDWR, like os.Create, so that
+	// a named pipe with no reader does not block in open. If the file exists and cannot be
+	// restricted, stop before any of its content is lost.
+	fd, err := os.OpenFile(flagValue, os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
 		log.Fatalf("ERROR opening %s -- %v", flagValue, err)
+	}
+	info, err := fd.Stat()
+	if err != nil {
+		fd.Close()
+		log.Fatalf("ERROR stating %s -- %v", flagValue, err)
+	}
+	// Only regular files have permissions and content to manage. Other targets,
+	// such as /dev/null, a pipe or a terminal, are written as os.Create wrote them.
+	if info.Mode().IsRegular() {
+		if err := fd.Chmod(0600); err != nil {
+			fd.Close()
+			log.Fatalf("ERROR setting permissions on %s -- %v", flagValue, err)
+		}
+		if err := fd.Truncate(0); err != nil {
+			fd.Close()
+			log.Fatalf("ERROR truncating %s -- %v", flagValue, err)
+		}
 	}
 	if *flagVerbose {
 		log.Printf("DEBUG Preparing %s for output", fd.Name()) // #nosec G706
 	}
 	return fd
+}
+
+func aesFlagSet() bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "aes" {
+			set = true
+		}
+	})
+	return set
+}
+
+func applyAESKeyFromEnv(flagSet bool) {
+	if !flagSet {
+		*flagAES = os.Getenv("AES_KEY")
+	}
 }
 
 const base64EncodedPrefix = "base64:"
@@ -150,28 +192,64 @@ func setupCryptfs() (*cryptfs.FS, error) {
 }
 
 func openAESCryptor(pathOrValue string) (*cryptfs.AESCryptor, error) {
-	data, err := readFile(pathOrValue)
+	key, err := readAESKey(pathOrValue)
 	if err != nil {
 		return nil, fmt.Errorf("AES key decode: %v", err)
 	}
 
 	// Optionally decode base64 data
-	if strings.HasPrefix(data, base64EncodedPrefix) {
-		data = strings.TrimPrefix(data, base64EncodedPrefix)
+	if bytes.HasPrefix(key, []byte(base64EncodedPrefix)) {
+		encoded := string(key[len(base64EncodedPrefix):])
 
-		key, err := base64.StdEncoding.DecodeString(data)
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		cryptfs.Clear(key)
 		if err != nil {
 			return nil, fmt.Errorf("decoding AES key: %v", err)
 		}
-		cc, err := cryptfs.NewAESCryptor(key)
-		cryptfs.Clear(key)
+		cc, err := cryptfs.NewAESCryptor(decoded)
+		cryptfs.Clear(decoded)
 		return cc, err
 	}
 
-	key := []byte(data)
 	cc, err := cryptfs.NewAESCryptor(key)
 	cryptfs.Clear(key)
 	return cc, err
+}
+
+func validAESKeyLen(n int) bool {
+	return n == 16 || n == 24 || n == 32
+}
+
+// readAESKey returns the AES key from a file, or pathOrValue itself when it is not a file.
+//
+// A key file can end with a newline. The newline is removed only when the key length
+// is not 16, 24 or 32 bytes before removal and the result has one of these lengths
+// or starts with "base64:". A raw binary key with a valid length is never changed,
+// even if its last byte is '\n'.
+func readAESKey(pathOrValue string) ([]byte, error) {
+	if _, err := os.Stat(pathOrValue); err != nil {
+		return []byte(pathOrValue), nil
+	}
+	key, err := os.ReadFile(pathOrValue)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s failed: %v", pathOrValue, err)
+	}
+	if validAESKeyLen(len(key)) {
+		return key, nil
+	}
+	var trimmed []byte
+	switch {
+	case bytes.HasSuffix(key, []byte("\r\n")):
+		trimmed = key[:len(key)-2]
+	case bytes.HasSuffix(key, []byte("\n")):
+		trimmed = key[:len(key)-1]
+	default:
+		return key, nil
+	}
+	if validAESKeyLen(len(trimmed)) || bytes.HasPrefix(trimmed, []byte(base64EncodedPrefix)) {
+		return trimmed, nil
+	}
+	return key, nil
 }
 
 func openGPGCryptor(publicKeyPath, privateKeyPath, passwordFile string) (cryptfs.Cryptor, error) {
@@ -211,19 +289,6 @@ func readPassword(path string) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimRight(bs, "\r\n"), nil
-}
-
-// readFile will return the contents of pathOrValue on the local filesystem
-// or return pathOrValue directly.
-func readFile(pathOrValue string) (string, error) {
-	if _, err := os.Stat(pathOrValue); err == nil {
-		bs, err := os.ReadFile(pathOrValue)
-		if err != nil {
-			return "", fmt.Errorf("opening %s failed: %v", pathOrValue, err)
-		}
-		return string(bs), nil
-	}
-	return pathOrValue, nil
 }
 
 func decrypt(cc *cryptfs.FS, path string) ([]byte, error) {
