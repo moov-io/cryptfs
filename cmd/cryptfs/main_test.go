@@ -53,3 +53,31 @@ func TestSetupCryptfs_NoKey(t *testing.T) {
 	_, err := setupCryptfs()
 	require.ErrorContains(t, err, "no key specified")
 }
+
+func TestApplyAESKeyFromEnv(t *testing.T) {
+	prev := *flagAES
+	t.Cleanup(func() { *flagAES = prev })
+	t.Setenv("AES_KEY", "from-env")
+
+	*flagAES = ""
+	applyAESKeyFromEnv(false)
+	require.Equal(t, "from-env", *flagAES)
+
+	*flagAES = ""
+	applyAESKeyFromEnv(true)
+	require.Equal(t, "", *flagAES)
+
+	*flagAES = "from-flag"
+	applyAESKeyFromEnv(true)
+	require.Equal(t, "from-flag", *flagAES)
+}
+
+func TestSetupCryptfs_EmptyAESFlagAllowsGPGWithAESKeyEnv(t *testing.T) {
+	t.Setenv("AES_KEY", strings.Repeat("1", 16))
+	setGPGFlags(t, "", testPublicKey, "", "")
+	applyAESKeyFromEnv(true)
+
+	cc, err := setupCryptfs()
+	require.NoError(t, err)
+	require.NotNil(t, cc)
+}
