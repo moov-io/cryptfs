@@ -1,318 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798099753418,
+  "lastUpdate": 1798187271547,
   "repoUrl": "https://github.com/moov-io/cryptfs",
   "entries": {
     "moov-io/cryptfs": [
-      {
-        "commit": {
-          "author": {
-            "name": "Adam Shannon",
-            "username": "adamdecaf",
-            "email": "adamkshannon@gmail.com"
-          },
-          "committer": {
-            "name": "Adam Shannon",
-            "username": "adamdecaf",
-            "email": "adamkshannon@gmail.com"
-          },
-          "id": "12d8b89745449a424f9af962d05a68f5b00c196d",
-          "message": "chore: go mod tidy for Go 1.26\n\nCI make check fails with \"go: updates to go.mod needed\" until the go directive matches the runner toolchain.",
-          "timestamp": "2026-09-25T14:45:53Z",
-          "url": "https://github.com/moov-io/cryptfs/commit/12d8b89745449a424f9af962d05a68f5b00c196d"
-        },
-        "date": 1790582691026,
-        "tool": "go",
-        "benches": [
-          {
-            "name": "BenchmarkCryptfs__AES",
-            "value": 60431,
-            "unit": "ns/op\t    4000 B/op\t      25 allocs/op",
-            "extra": "18987 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCryptfs__AES - ns/op",
-            "value": 60431,
-            "unit": "ns/op",
-            "extra": "18987 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCryptfs__AES - B/op",
-            "value": 4000,
-            "unit": "B/op",
-            "extra": "18987 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCryptfs__AES - allocs/op",
-            "value": 25,
-            "unit": "allocs/op",
-            "extra": "18987 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_-1",
-            "value": 53090,
-            "unit": "ns/op\t   40476 B/op\t      16 allocs/op",
-            "extra": "22327 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_-1 - ns/op",
-            "value": 53090,
-            "unit": "ns/op",
-            "extra": "22327 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_-1 - B/op",
-            "value": 40476,
-            "unit": "B/op",
-            "extra": "22327 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_-1 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "22327 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_0",
-            "value": 18886,
-            "unit": "ns/op\t   53263 B/op\t      16 allocs/op",
-            "extra": "62649 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_0 - ns/op",
-            "value": 18886,
-            "unit": "ns/op",
-            "extra": "62649 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_0 - B/op",
-            "value": 53263,
-            "unit": "B/op",
-            "extra": "62649 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_0 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "62649 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_1",
-            "value": 30532,
-            "unit": "ns/op\t   40515 B/op\t      16 allocs/op",
-            "extra": "39908 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_1 - ns/op",
-            "value": 30532,
-            "unit": "ns/op",
-            "extra": "39908 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_1 - B/op",
-            "value": 40515,
-            "unit": "B/op",
-            "extra": "39908 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_1 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "39908 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_2",
-            "value": 28107,
-            "unit": "ns/op\t   42650 B/op\t      16 allocs/op",
-            "extra": "42970 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_2 - ns/op",
-            "value": 28107,
-            "unit": "ns/op",
-            "extra": "42970 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_2 - B/op",
-            "value": 42650,
-            "unit": "B/op",
-            "extra": "42970 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_2 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "42970 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_3",
-            "value": 28482,
-            "unit": "ns/op\t   42742 B/op\t      16 allocs/op",
-            "extra": "41866 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_3 - ns/op",
-            "value": 28482,
-            "unit": "ns/op",
-            "extra": "41866 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_3 - B/op",
-            "value": 42742,
-            "unit": "B/op",
-            "extra": "41866 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_3 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "41866 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_4",
-            "value": 30289,
-            "unit": "ns/op\t   41141 B/op\t      16 allocs/op",
-            "extra": "42447 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_4 - ns/op",
-            "value": 30289,
-            "unit": "ns/op",
-            "extra": "42447 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_4 - B/op",
-            "value": 41141,
-            "unit": "B/op",
-            "extra": "42447 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_4 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "42447 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_5",
-            "value": 29332,
-            "unit": "ns/op\t   41657 B/op\t      16 allocs/op",
-            "extra": "39735 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_5 - ns/op",
-            "value": 29332,
-            "unit": "ns/op",
-            "extra": "39735 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_5 - B/op",
-            "value": 41657,
-            "unit": "B/op",
-            "extra": "39735 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_5 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "39735 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_6",
-            "value": 53343,
-            "unit": "ns/op\t   40000 B/op\t      16 allocs/op",
-            "extra": "22314 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_6 - ns/op",
-            "value": 53343,
-            "unit": "ns/op",
-            "extra": "22314 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_6 - B/op",
-            "value": 40000,
-            "unit": "B/op",
-            "extra": "22314 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_6 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "22314 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_7",
-            "value": 75392,
-            "unit": "ns/op\t   38579 B/op\t      16 allocs/op",
-            "extra": "15912 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_7 - ns/op",
-            "value": 75392,
-            "unit": "ns/op",
-            "extra": "15912 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_7 - B/op",
-            "value": 38579,
-            "unit": "B/op",
-            "extra": "15912 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_7 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "15912 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_8",
-            "value": 76041,
-            "unit": "ns/op\t   38896 B/op\t      16 allocs/op",
-            "extra": "15757 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_8 - ns/op",
-            "value": 76041,
-            "unit": "ns/op",
-            "extra": "15757 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_8 - B/op",
-            "value": 38896,
-            "unit": "B/op",
-            "extra": "15757 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_8 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "15757 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_9",
-            "value": 99687,
-            "unit": "ns/op\t   38549 B/op\t      16 allocs/op",
-            "extra": "12096 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_9 - ns/op",
-            "value": 99687,
-            "unit": "ns/op",
-            "extra": "12096 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_9 - B/op",
-            "value": 38549,
-            "unit": "B/op",
-            "extra": "12096 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkCompression_Gzip/level_9 - allocs/op",
-            "value": 16,
-            "unit": "allocs/op",
-            "extra": "12096 times\n4 procs"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -27900,6 +27590,316 @@ window.BENCHMARK_DATA = {
             "value": 16,
             "unit": "allocs/op",
             "extra": "12759 times\n2 procs"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Adam Shannon",
+            "username": "adamdecaf",
+            "email": "adamkshannon@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "87fe716e00374f162bae2407326c4ae4e3691d4a",
+          "message": "config: require one encryption method and reject unknown config fields (#154)\n\nFromConfig returns an error when no encryption method is set, or when more\nthan one method is set. Set encryption.none to true to disable encryption.\nA gpg block without publicPath and privatePath is an error.\n\nConfig and its nested types reject unknown fields when decoded with\nyaml.Unmarshal or json.Unmarshal. ParseConfig and FromFile decode YAML or\nJSON config data and reject unknown fields.\n\nAES keyPath files and CLI AES key files can end with a newline. The newline\nis removed only when the key length is not valid before removal. AES keys in\nthe config can use the base64: prefix.\n\nThe CLI creates -output files with mode 0600. The CLI reads AES_KEY after\nflag parsing, so -help does not print the key.\n\nThe docs describe these changes. They also describe decryption of a signed\nGPG file with only the private key.\n\nCo-authored-by: Adam Shannon <120951+adamdecaf@users.noreply.github.com>",
+          "timestamp": "2026-12-21T22:21:09Z",
+          "url": "https://github.com/moov-io/cryptfs/commit/87fe716e00374f162bae2407326c4ae4e3691d4a"
+        },
+        "date": 1798187270717,
+        "tool": "go",
+        "benches": [
+          {
+            "name": "BenchmarkCryptfs__AES",
+            "value": 57348.5,
+            "unit": "ns/op\t4224 B/op\t27 allocs/op",
+            "extra": "20966 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCryptfs__AES - ns/op",
+            "value": 57348.5,
+            "unit": "ns/op",
+            "extra": "20966 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCryptfs__AES - B/op",
+            "value": 4224,
+            "unit": "B/op",
+            "extra": "20966 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCryptfs__AES - allocs/op",
+            "value": 27,
+            "unit": "allocs/op",
+            "extra": "20966 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_-1",
+            "value": 50813,
+            "unit": "ns/op\t37090 B/op\t16 allocs/op",
+            "extra": "24406 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_-1 - ns/op",
+            "value": 50813,
+            "unit": "ns/op",
+            "extra": "24406 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_-1 - B/op",
+            "value": 37090,
+            "unit": "B/op",
+            "extra": "24406 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_-1 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "24406 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_0",
+            "value": 16890.5,
+            "unit": "ns/op\t51108 B/op\t16 allocs/op",
+            "extra": "64834 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_0 - ns/op",
+            "value": 16890.5,
+            "unit": "ns/op",
+            "extra": "64834 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_0 - B/op",
+            "value": 51108,
+            "unit": "B/op",
+            "extra": "64834 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_0 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "64834 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_1",
+            "value": 26166.5,
+            "unit": "ns/op\t36488 B/op\t16 allocs/op",
+            "extra": "43896 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_1 - ns/op",
+            "value": 26166.5,
+            "unit": "ns/op",
+            "extra": "43896 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_1 - B/op",
+            "value": 36488,
+            "unit": "B/op",
+            "extra": "43896 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_1 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "43896 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_2",
+            "value": 25456.5,
+            "unit": "ns/op\t37268 B/op\t16 allocs/op",
+            "extra": "47254 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_2 - ns/op",
+            "value": 25456.5,
+            "unit": "ns/op",
+            "extra": "47254 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_2 - B/op",
+            "value": 37268,
+            "unit": "B/op",
+            "extra": "47254 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_2 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "47254 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_3",
+            "value": 25822.5,
+            "unit": "ns/op\t37300 B/op\t16 allocs/op",
+            "extra": "46983 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_3 - ns/op",
+            "value": 25822.5,
+            "unit": "ns/op",
+            "extra": "46983 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_3 - B/op",
+            "value": 37300,
+            "unit": "B/op",
+            "extra": "46983 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_3 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "46983 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_4",
+            "value": 26289.5,
+            "unit": "ns/op\t36632 B/op\t16 allocs/op",
+            "extra": "45928 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_4 - ns/op",
+            "value": 26289.5,
+            "unit": "ns/op",
+            "extra": "45928 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_4 - B/op",
+            "value": 36632,
+            "unit": "B/op",
+            "extra": "45928 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_4 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "45928 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_5",
+            "value": 25464.5,
+            "unit": "ns/op\t36886 B/op\t16 allocs/op",
+            "extra": "47160 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_5 - ns/op",
+            "value": 25464.5,
+            "unit": "ns/op",
+            "extra": "47160 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_5 - B/op",
+            "value": 36886,
+            "unit": "B/op",
+            "extra": "47160 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_5 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "47160 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_6",
+            "value": 50121.5,
+            "unit": "ns/op\t37063 B/op\t16 allocs/op",
+            "extra": "24380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_6 - ns/op",
+            "value": 50121.5,
+            "unit": "ns/op",
+            "extra": "24380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_6 - B/op",
+            "value": 37063,
+            "unit": "B/op",
+            "extra": "24380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_6 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "24380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_7",
+            "value": 68118,
+            "unit": "ns/op\t35882 B/op\t16 allocs/op",
+            "extra": "17515 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_7 - ns/op",
+            "value": 68118,
+            "unit": "ns/op",
+            "extra": "17515 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_7 - B/op",
+            "value": 35882,
+            "unit": "B/op",
+            "extra": "17515 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_7 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "17515 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_8",
+            "value": 67992.5,
+            "unit": "ns/op\t35950 B/op\t16 allocs/op",
+            "extra": "17691 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_8 - ns/op",
+            "value": 67992.5,
+            "unit": "ns/op",
+            "extra": "17691 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_8 - B/op",
+            "value": 35950,
+            "unit": "B/op",
+            "extra": "17691 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_8 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "17691 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_9",
+            "value": 96654,
+            "unit": "ns/op\t36215 B/op\t16 allocs/op",
+            "extra": "12540 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_9 - ns/op",
+            "value": 96654,
+            "unit": "ns/op",
+            "extra": "12540 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_9 - B/op",
+            "value": 36215,
+            "unit": "B/op",
+            "extra": "12540 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkCompression_Gzip/level_9 - allocs/op",
+            "value": 16,
+            "unit": "allocs/op",
+            "extra": "12540 times\n2 procs"
           }
         ]
       }
