@@ -25,6 +25,10 @@ Usage of cryptfs:
     	Filepath to load and attempt decryption
   -encrypt string
     	Filepath to load and attempt encryption
+  -gpg-key string
+    	Key ID, fingerprint, or user ID substring to select from the GPG keyring
+  -gpg-keyring string
+    	Filepath of a GPG keyring file or home directory (defaults to GNUPGHOME or ~/.gnupg when -gpg-key is set)
   -gpg-password-file string
     	Filepath of the GPG private key password. Use '-' to read it from stdin.
   -gpg-private-key string
@@ -74,7 +78,16 @@ $ cryptfs -decrypt foo.enc -gpg-private-key private.asc -gpg-password-file passw
 ... (output)
 ```
 
-When both keys are given the data is signed on encryption and the signature is verified on decryption. If you decrypt such a file with only `-gpg-private-key`, the command succeeds. But it writes the inner signed message, not the plaintext. The inner message starts with `-----BEGIN PGP SIGNATURE-----`. Give both `-gpg-public-key` and `-gpg-private-key` to verify the signature and get the plaintext. `-gpg-*` flags cannot be combined with `-aes` (or the `AES_KEY` environment variable). Reading keys from a GPG keyring is not supported. See the [library README](../../README.md) for the GPG wire format and its compatibility limits with the `gpg` tool.
+When both keys are given the data is signed on encryption and the signature is verified on decryption. If you decrypt such a file with only `-gpg-private-key`, the command succeeds. But it writes the inner signed message, not the plaintext. The inner message starts with `-----BEGIN PGP SIGNATURE-----`. Give both `-gpg-public-key` and `-gpg-private-key` to verify the signature and get the plaintext.
+
+To read keys from a local GPG keyring instead of separate key files, pass `-gpg-keyring` (a keyring file or GnuPG home directory) and/or `-gpg-key` (key ID, fingerprint, or user ID substring). When only `-gpg-key` is set, the keyring defaults to `$GNUPGHOME` or `~/.gnupg`. Legacy `pubring.gpg`/`secring.gpg` and armored keyring files are read directly; for modern keybox (`pubring.kbx`) directories, `cryptfs` falls back to exporting via the `gpg` binary if it is installed.
+
+```
+$ cryptfs -encrypt coder.go -gpg-key alice@example.com -output foo.enc
+$ cryptfs -decrypt foo.enc -gpg-keyring ~/.gnupg -gpg-key alice@example.com -gpg-password-file password.txt
+```
+
+`-gpg-*` flags cannot be combined with `-aes` (or the `AES_KEY` environment variable), and `-gpg-keyring`/`-gpg-key` cannot be combined with `-gpg-public-key`/`-gpg-private-key`. See the [library README](../../README.md) for the GPG wire format and its compatibility limits with the `gpg` tool.
 
 ## Getting help
 
