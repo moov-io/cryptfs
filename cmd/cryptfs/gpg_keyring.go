@@ -124,7 +124,10 @@ func readKeyringFile(path string) (openpgp.EntityList, error) {
 // readArmoredKeyRingAll parses every concatenated ASCII-armored block in data.
 // openpgp.ReadArmoredKeyRing stops after the first armor block.
 func readArmoredKeyRingAll(data []byte) (openpgp.EntityList, error) {
-	blocks := splitArmoredBlocks(data)
+	blocks, err := splitArmoredBlocks(data)
+	if err != nil {
+		return nil, err
+	}
 	if len(blocks) == 0 {
 		return nil, errors.New("no ASCII-armored blocks found")
 	}
@@ -139,10 +142,16 @@ func readArmoredKeyRingAll(data []byte) (openpgp.EntityList, error) {
 	return all, nil
 }
 
+func isArmorDelimiter(trimmed, prefix, suffix []byte) bool {
+	return len(trimmed) > len(prefix)+len(suffix) &&
+		bytes.HasPrefix(trimmed, prefix) &&
+		bytes.HasSuffix(trimmed, suffix)
+}
+
 // splitArmoredBlocks returns sub-slices of data covering each ASCII-armored
 // block from its "-----BEGIN ...-----" delimiter line through its matching
 // "-----END ...-----" delimiter line outside the header section.
-func splitArmoredBlocks(data []byte) [][]byte {
+func splitArmoredBlocks(data []byte) ([][]byte, error) {
 	var blocks [][]byte
 	beginPrefix := []byte("-----BEGIN ")
 	endPrefix := []byte("-----END ")
@@ -162,9 +171,7 @@ func splitArmoredBlocks(data []byte) [][]byte {
 		trimmed := bytes.TrimSpace(data[offset:nextOffset])
 
 		if blockStart < 0 {
-			if len(trimmed) > len(beginPrefix)+len(delimSuffix) &&
-				bytes.HasPrefix(trimmed, beginPrefix) &&
-				bytes.HasSuffix(trimmed, delimSuffix) {
+			if isArmorDelimiter(trimmed, beginPrefix, delimSuffix) {
 				blockType := trimmed[len(beginPrefix) : len(trimmed)-len(delimSuffix)]
 				endMarker = make([]byte, 0, len(endPrefix)+len(blockType)+len(delimSuffix))
 				endMarker = append(endMarker, endPrefix...)
@@ -181,14 +188,18 @@ func splitArmoredBlocks(data []byte) [][]byte {
 			blocks = append(blocks, data[blockStart:nextOffset])
 			blockStart = -1
 			endMarker = nil
+		} else if isArmorDelimiter(trimmed, endPrefix, delimSuffix) {
+			return nil, fmt.Errorf("mismatched armor end delimiter %q, expected %q", string(trimmed), string(endMarker))
+		} else if isArmorDelimiter(trimmed, beginPrefix, delimSuffix) {
+			return nil, fmt.Errorf("unexpected nested armor begin delimiter %q before %q", string(trimmed), string(endMarker))
 		}
 
 		offset = nextOffset
 	}
 	if blockStart >= 0 {
-		blocks = append(blocks, data[blockStart:])
+		return nil, fmt.Errorf("unterminated armor block: missing %q", string(endMarker))
 	}
-	return blocks
+	return blocks, nil
 }
 
 func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) (openpgp.EntityList, error) {

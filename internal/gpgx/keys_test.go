@@ -134,3 +134,61 @@ func TestReadPrivateKey_OfflinePrimaryKey(t *testing.T) {
 	_, err = ReadPrivateKey(strings.NewReader(string(sub)), []byte("wrong"))
 	require.Error(t, err)
 }
+
+func TestDecryptPrivateKey_RejectsDummyOnlyKey(t *testing.T) {
+	t.Run("public-only key", func(t *testing.T) {
+		pubKeys, err := ReadArmoredKeyFile(publicKeyPath)
+		require.NoError(t, err)
+		_, err = decryptPrivateKey(pubKeys, nil)
+		require.ErrorContains(t, err, "no usable private key material found")
+		_, err = decryptPrivateKey(pubKeys, password)
+		require.ErrorContains(t, err, "no usable private key material found")
+	})
+
+	t.Run("dummy primary with no usable subkeys", func(t *testing.T) {
+		gpgBin, err := exec.LookPath("gpg")
+		if err != nil {
+			t.Skip("gpg is not installed")
+		}
+		home, err := os.MkdirTemp("", "gh")
+		require.NoError(t, err)
+		require.NoError(t, os.Chmod(home, 0700))
+		toGPGPath := func(bin, p string) string {
+			if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(filepath.ToSlash(bin)), "/usr/bin/") &&
+				len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+				return "/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+			}
+			return p
+		}
+		gpgHome := toGPGPath(gpgBin, home)
+		t.Cleanup(func() {
+			if gpgconfBin, lookErr := exec.LookPath("gpgconf"); lookErr == nil {
+				_ = exec.Command(gpgconfBin, "--homedir", toGPGPath(gpgconfBin, home), "--kill", "all").Run()
+			}
+			_ = os.RemoveAll(home)
+		})
+		gpg := func(args ...string) []byte {
+			t.Helper()
+			full := append([]string{"--homedir", gpgHome, "--batch", "--no-tty", "--quiet",
+				"--pinentry-mode", "loopback", "--passphrase", "secret", "--armor"}, args...)
+			cmd := exec.Command(gpgBin, full...)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			out, runErr := cmd.Output()
+			require.NoError(t, runErr, "gpg %v failed: %s", args, stderr.String())
+			return out
+		}
+		gpg("--quick-gen-key", "Dummy <dummy@example.com>", "future-default", "default", "never")
+		sub := gpg("--export-secret-subkeys")
+
+		dummyOnly, err := ReadArmoredKey(bytes.NewReader(sub))
+		require.NoError(t, err)
+		require.True(t, dummyOnly[0].PrivateKey.Dummy())
+		dummyOnly[0].Subkeys = nil
+
+		_, err = decryptPrivateKey(dummyOnly, nil)
+		require.ErrorContains(t, err, "no usable private key material found")
+		_, err = decryptPrivateKey(dummyOnly, []byte("secret"))
+		require.ErrorContains(t, err, "no usable private key material found")
+	})
+}
