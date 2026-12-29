@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -139,28 +140,53 @@ func readArmoredKeyRingAll(data []byte) (openpgp.EntityList, error) {
 }
 
 // splitArmoredBlocks returns sub-slices of data covering each ASCII-armored
-// block from its "-----BEGIN " line through its matching "-----END " line.
+// block from its "-----BEGIN ...-----" delimiter line through its matching
+// "-----END ...-----" delimiter line outside the header section.
 func splitArmoredBlocks(data []byte) [][]byte {
 	var blocks [][]byte
+	beginPrefix := []byte("-----BEGIN ")
+	endPrefix := []byte("-----END ")
+	delimSuffix := []byte("-----")
+
 	offset := 0
+	blockStart := -1
+	var endMarker []byte
+	inHeaders := false
+
 	for offset < len(data) {
-		relBegin := bytes.Index(data[offset:], []byte("-----BEGIN "))
-		if relBegin < 0 {
-			break
+		nl := bytes.IndexByte(data[offset:], '\n')
+		nextOffset := len(data)
+		if nl >= 0 {
+			nextOffset = offset + nl + 1
 		}
-		begin := offset + relBegin
-		relEnd := bytes.Index(data[begin:], []byte("-----END "))
-		if relEnd < 0 {
-			blocks = append(blocks, data[begin:])
-			break
+		trimmed := bytes.TrimSpace(data[offset:nextOffset])
+
+		if blockStart < 0 {
+			if len(trimmed) > len(beginPrefix)+len(delimSuffix) &&
+				bytes.HasPrefix(trimmed, beginPrefix) &&
+				bytes.HasSuffix(trimmed, delimSuffix) {
+				blockType := trimmed[len(beginPrefix) : len(trimmed)-len(delimSuffix)]
+				endMarker = make([]byte, 0, len(endPrefix)+len(blockType)+len(delimSuffix))
+				endMarker = append(endMarker, endPrefix...)
+				endMarker = append(endMarker, blockType...)
+				endMarker = append(endMarker, delimSuffix...)
+				blockStart = offset
+				inHeaders = true
+			}
+		} else if inHeaders {
+			if len(trimmed) == 0 {
+				inHeaders = false
+			}
+		} else if bytes.Equal(trimmed, endMarker) {
+			blocks = append(blocks, data[blockStart:nextOffset])
+			blockStart = -1
+			endMarker = nil
 		}
-		endLineStart := begin + relEnd
-		end := len(data)
-		if nl := bytes.IndexByte(data[endLineStart:], '\n'); nl >= 0 {
-			end = endLineStart + nl + 1
-		}
-		blocks = append(blocks, data[begin:end])
-		offset = end
+
+		offset = nextOffset
+	}
+	if blockStart >= 0 {
+		blocks = append(blocks, data[blockStart:])
 	}
 	return blocks
 }
@@ -173,19 +199,29 @@ func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) 
 		exportFlag = "--export"
 	}
 
+	// GnuPG 2.1+ imports secring.gpg into gpg-agent once, creates
+	// .gpg-v21-migrated, and leaves the old secring.gpg behind. Newer keys are
+	// not written to secring.gpg, so export from gpg instead.
+	stale := false
+	if !forEncrypt {
+		if _, err := os.Stat(filepath.Join(dir, ".gpg-v21-migrated")); err == nil {
+			stale = true
+		}
+	}
+
 	ringPath := filepath.Join(dir, ringName)
-	if _, err := os.Stat(ringPath); err == nil {
+	if _, err := os.Stat(ringPath); err == nil && !stale {
 		return readKeyringFile(ringPath)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("gpg keyring: %w", err)
 	}
 
 	gpgBin, err := exec.LookPath("gpg")
 	if err != nil {
-		return nil, fmt.Errorf("gpg keyring: %s not found and gpg binary is unavailable: %w", ringPath, err)
+		return nil, fmt.Errorf("gpg keyring: no usable %s and gpg binary is unavailable: %w", ringPath, err)
 	}
 
-	args := []string{"--homedir", dir, "--batch", "--no-tty", "--armor"}
+	args := []string{"--homedir", gpgPathArg(gpgBin, dir), "--batch", "--no-tty", "--armor"}
 	if !forEncrypt && len(password) > 0 {
 		args = append(args, "--pinentry-mode", "loopback", "--passphrase-fd", "0")
 	}
@@ -213,6 +249,23 @@ func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) 
 		return nil, fmt.Errorf("gpg keyring: parse exported keys: %w", err)
 	}
 	return entities, nil
+}
+
+// gpgPathArg converts a Windows drive path (e.g. C:\dir) to POSIX form
+// (/c/dir) when invoking an MSYS2/Cygwin gpg binary such as Git for Windows'
+// usr\bin\gpg.exe, leaving native Windows and Unix paths untouched.
+func gpgPathArg(gpgBin, p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	lowerBin := strings.ToLower(filepath.ToSlash(gpgBin))
+	if !strings.Contains(lowerBin, "/usr/bin/") {
+		return p
+	}
+	if len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+		return "/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+	}
+	return p
 }
 
 func selectKeyringEntity(entities openpgp.EntityList, keyQuery string) (*openpgp.Entity, error) {

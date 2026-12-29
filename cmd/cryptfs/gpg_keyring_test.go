@@ -21,7 +21,9 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -303,4 +305,121 @@ func TestGPGKeyring_PublicOnlySubkeyDoesNotPanic(t *testing.T) {
 	dec, err := decrypt(decFS, writeTemp(t, "enc.txt", enc))
 	require.NoError(t, err)
 	require.Equal(t, "mixed subkeys", string(dec))
+}
+
+func TestGPGKeyring_ArmorHeaderContainingEndDelimiter(t *testing.T) {
+	entity := newTestEntity(t, "Header", "header@example.com", "")
+	pub, err := armorEntityPublicKey(entity)
+	require.NoError(t, err)
+	priv, err := armorEntityPrivateKey(entity)
+	require.NoError(t, err)
+
+	pubWithComment := strings.Replace(
+		string(pub),
+		"-----BEGIN PGP PUBLIC KEY BLOCK-----\n",
+		"-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: copy through -----END PGP PUBLIC KEY BLOCK-----\n",
+		1,
+	)
+	privWithComment := strings.Replace(
+		string(priv),
+		"-----BEGIN PGP PRIVATE KEY BLOCK-----\n",
+		"-----BEGIN PGP PRIVATE KEY BLOCK-----\nComment: copy through -----END PGP PRIVATE KEY BLOCK-----\n",
+		1,
+	)
+
+	pubPath := writeTemp(t, "pub_hdr.asc", []byte(pubWithComment))
+	privPath := writeTemp(t, "priv_hdr.asc", []byte(privWithComment))
+
+	input := writeTemp(t, "plain.txt", []byte("armor header edge case"))
+	setGPGKeyringFlags(t, "", "", "", "", pubPath, "")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, input)
+	require.NoError(t, err)
+
+	setGPGKeyringFlags(t, "", "", "", "", privPath, "")
+	decFS, err := setupCryptfsForAction(false)
+	require.NoError(t, err)
+	dec, err := decrypt(decFS, writeTemp(t, "enc.txt", enc))
+	require.NoError(t, err)
+	require.Equal(t, "armor header edge case", string(dec))
+}
+
+func tempGPGHome(t *testing.T) (string, func(passphrase string, args ...string) []byte) {
+	t.Helper()
+	gpgBin, err := exec.LookPath("gpg")
+	if err != nil {
+		t.Skip("gpg is not installed")
+	}
+	home, err := os.MkdirTemp("", "gh")
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(home, 0700))
+	gpgHome := gpgPathArg(gpgBin, home)
+	t.Cleanup(func() {
+		if gpgconfBin, lookErr := exec.LookPath("gpgconf"); lookErr == nil {
+			_ = exec.Command(gpgconfBin, "--homedir", gpgPathArg(gpgconfBin, home), "--kill", "all").Run()
+		}
+		_ = os.RemoveAll(home)
+	})
+	return home, func(passphrase string, args ...string) []byte {
+		t.Helper()
+		full := append([]string{"--homedir", gpgHome, "--batch", "--no-tty", "--quiet", "--pinentry-mode", "loopback", "--passphrase", passphrase}, args...)
+		cmd := exec.Command(gpgBin, full...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, runErr := cmd.Output()
+		require.NoError(t, runErr, "gpg %v failed: %s", args, stderr.String())
+		return out
+	}
+}
+
+// GnuPG 2.1+ imports secring.gpg into gpg-agent once and leaves the old file in
+// place. Keys created later are never written to secring.gpg.
+func TestGPGKeyring_KeyCreatedAfterSecringMigration(t *testing.T) {
+	_, oldGPG := tempGPGHome(t)
+	oldGPG("", "--quick-gen-key", "Old <old@example.com>", "rsa2048", "default", "never")
+
+	home, gpg := tempGPGHome(t)
+	require.NoError(t, os.WriteFile(filepath.Join(home, "pubring.gpg"), oldGPG("", "--export"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "secring.gpg"), oldGPG("", "--export-secret-keys"), 0600))
+	gpg("", "--list-secret-keys")
+	require.FileExists(t, filepath.Join(home, ".gpg-v21-migrated"))
+	gpg("", "--quick-gen-key", "New <new@example.com>", "future-default", "default", "never")
+
+	setGPGKeyringFlags(t, "", "", "", "", home, "new@example.com")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, writeTemp(t, "plain.txt", []byte("hello")))
+	require.NoError(t, err)
+
+	gpgBin, _ := exec.LookPath("gpg")
+	encPath := writeTemp(t, "enc.txt", enc)
+	require.Equal(t, "hello", string(gpg("", "--decrypt", gpgPathArg(gpgBin, encPath))))
+
+	decFS, err := setupCryptfsForAction(false)
+	require.NoError(t, err)
+	dec, err := decrypt(decFS, encPath)
+	require.NoError(t, err)
+	require.Equal(t, "hello", string(dec))
+}
+
+func TestGPGKeyring_OfflinePrimaryKeySubkeyDecrypt(t *testing.T) {
+	_, gpg := tempGPGHome(t)
+	gpg("secret", "--quick-gen-key", "Sub <sub@example.com>", "future-default", "default", "never")
+	pubPath := writeTemp(t, "sub_pub.asc", gpg("secret", "--armor", "--export"))
+	subPath := writeTemp(t, "sub_sec.asc", gpg("secret", "--armor", "--export-secret-subkeys"))
+	passPath := writeTemp(t, "sub_pass.txt", []byte("secret\n"))
+
+	setGPGKeyringFlags(t, "", "", "", "", pubPath, "sub@example.com")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, writeTemp(t, "plain.txt", []byte("offline primary")))
+	require.NoError(t, err)
+
+	setGPGKeyringFlags(t, "", "", "", passPath, subPath, "sub@example.com")
+	decFS, err := setupCryptfsForAction(false)
+	require.NoError(t, err)
+	dec, err := decrypt(decFS, writeTemp(t, "enc.txt", enc))
+	require.NoError(t, err)
+	require.Equal(t, "offline primary", string(dec))
 }

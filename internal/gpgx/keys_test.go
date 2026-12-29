@@ -5,8 +5,11 @@
 package gpgx
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,4 +80,57 @@ func TestGPG__readMessageError(t *testing.T) {
 	bs, err := readMessage([]byte("invalid"), nil)
 	require.Error(t, err)
 	require.Empty(t, bs)
+}
+
+// gpg --export-secret-subkeys writes a GNU dummy packet in place of the offline primary key.
+func TestReadPrivateKey_OfflinePrimaryKey(t *testing.T) {
+	gpgBin, err := exec.LookPath("gpg")
+	if err != nil {
+		t.Skip("gpg is not installed")
+	}
+	home, err := os.MkdirTemp("", "gh")
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(home, 0700))
+	toGPGPath := func(bin, p string) string {
+		if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(filepath.ToSlash(bin)), "/usr/bin/") &&
+			len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+			return "/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+		}
+		return p
+	}
+	gpgHome := toGPGPath(gpgBin, home)
+	t.Cleanup(func() {
+		if gpgconfBin, lookErr := exec.LookPath("gpgconf"); lookErr == nil {
+			_ = exec.Command(gpgconfBin, "--homedir", toGPGPath(gpgconfBin, home), "--kill", "all").Run()
+		}
+		_ = os.RemoveAll(home)
+	})
+	gpg := func(args ...string) []byte {
+		t.Helper()
+		full := append([]string{"--homedir", gpgHome, "--batch", "--no-tty", "--quiet",
+			"--pinentry-mode", "loopback", "--passphrase", "secret", "--armor"}, args...)
+		cmd := exec.Command(gpgBin, full...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, runErr := cmd.Output()
+		require.NoError(t, runErr, "gpg %v failed: %s", args, stderr.String())
+		return out
+	}
+	gpg("--quick-gen-key", "Sub <sub@example.com>", "future-default", "default", "never")
+	pub := gpg("--export")
+	sub := gpg("--export-secret-subkeys")
+
+	pubKeys, err := ReadArmoredKey(bytes.NewReader(pub))
+	require.NoError(t, err)
+	enc, err := Encrypt([]byte("hello"), pubKeys)
+	require.NoError(t, err)
+
+	keys, err := ReadPrivateKey(strings.NewReader(string(sub)), []byte("secret"))
+	require.NoError(t, err)
+	dec, err := Decrypt(enc, keys)
+	require.NoError(t, err)
+	require.Equal(t, "hello", string(dec))
+
+	_, err = ReadPrivateKey(strings.NewReader(string(sub)), []byte("wrong"))
+	require.Error(t, err)
 }

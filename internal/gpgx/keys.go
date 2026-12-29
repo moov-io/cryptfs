@@ -65,14 +65,14 @@ func decryptPrivateKey(entityList openpgp.EntityList, password []byte) (openpgp.
 
 	entity := entityList[0]
 
-	if entity.PrivateKey != nil && len(pass) > 0 {
+	if entity.PrivateKey != nil && !entity.PrivateKey.Dummy() && len(pass) > 0 {
 		err := entity.PrivateKey.Decrypt(pass)
 		if err != nil {
 			return nil, fmt.Errorf("decrypting private key failed: %w", err)
 		}
 	}
 	for idx, subkey := range entity.Subkeys {
-		if subkey.PrivateKey != nil && len(pass) > 0 {
+		if subkey.PrivateKey != nil && !subkey.PrivateKey.Dummy() && len(pass) > 0 {
 			err := subkey.PrivateKey.Decrypt(pass)
 			if err != nil {
 				return nil, fmt.Errorf("decrypting subkey %d failed: %w", idx, err)
