@@ -196,3 +196,111 @@ func TestGPGKeyring_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestGPGKeyring_EncryptIgnoresPasswordFile(t *testing.T) {
+	entity := newTestEntity(t, "Alice", "alice@example.com", "secret")
+	home := t.TempDir()
+	writeBinaryKeyring(t, filepath.Join(home, "pubring.gpg"), []*openpgp.Entity{entity}, false)
+	input := writeTemp(t, "plain.txt", []byte("no password needed for encrypt"))
+
+	// Missing password file must not fail encryption.
+	setGPGKeyringFlags(t, "", "", "", filepath.Join(t.TempDir(), "missing-pass.txt"), home, "")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, input)
+	require.NoError(t, err)
+	require.Contains(t, string(enc), "BEGIN PGP MESSAGE")
+
+	// Stdin password flag ('-') must not block reading from an unclosed pipe during encryption.
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	prev := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() {
+		os.Stdin = prev
+		_ = r.Close()
+		_ = w.Close()
+	})
+	setGPGKeyringFlags(t, "", "", "", "-", home, "")
+	encFS2, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc2, err := encrypt(encFS2, input)
+	require.NoError(t, err)
+	require.Contains(t, string(enc2), "BEGIN PGP MESSAGE")
+}
+
+func TestGPGKeyring_ConcatenatedArmoredBlocks(t *testing.T) {
+	alice := newTestEntity(t, "Alice", "alice@example.com", "")
+	bob := newTestEntity(t, "Bob", "bob@example.com", "")
+
+	alicePub, err := armorEntityPublicKey(alice)
+	require.NoError(t, err)
+	bobPub, err := armorEntityPublicKey(bob)
+	require.NoError(t, err)
+	alicePriv, err := armorEntityPrivateKey(alice)
+	require.NoError(t, err)
+	bobPriv, err := armorEntityPrivateKey(bob)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	pubPath := filepath.Join(dir, "pub.asc")
+	privPath := filepath.Join(dir, "sec.asc")
+	require.NoError(t, os.WriteFile(pubPath, append(append([]byte{}, alicePub...), append([]byte("\n"), bobPub...)...), 0600))
+	require.NoError(t, os.WriteFile(privPath, append(append([]byte{}, alicePriv...), append([]byte("\n"), bobPriv...)...), 0600))
+
+	// Without -gpg-key, both entities must be detected and rejected as ambiguous.
+	setGPGKeyringFlags(t, "", "", "", "", pubPath, "")
+	_, err = setupCryptfsForAction(true)
+	require.Error(t, err)
+	require.ErrorContains(t, err, "contains 2 keys")
+
+	// Selecting Bob must encrypt and decrypt cleanly.
+	input := writeTemp(t, "plain.txt", []byte("for bob only"))
+	setGPGKeyringFlags(t, "", "", "", "", pubPath, "bob@example.com")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, input)
+	require.NoError(t, err)
+
+	setGPGKeyringFlags(t, "", "", "", "", privPath, "bob@example.com")
+	decFS, err := setupCryptfsForAction(false)
+	require.NoError(t, err)
+	dec, err := decrypt(decFS, writeTemp(t, "enc.txt", enc))
+	require.NoError(t, err)
+	require.Equal(t, "for bob only", string(dec))
+}
+
+func TestGPGKeyring_PublicOnlySubkeyDoesNotPanic(t *testing.T) {
+	entity := newTestEntity(t, "Mixed", "mixed@example.com", "")
+	require.Len(t, entity.Subkeys, 1)
+	require.NoError(t, entity.AddSigningSubkey(nil))
+	require.Len(t, entity.Subkeys, 2)
+
+	// Mark the signing subkey public-only (PrivateKey == nil) while keeping the
+	// encryption subkey's private key intact.
+	entity.Subkeys[1].PrivateKey = nil
+
+	armoredPub, err := armorEntityPublicKey(entity)
+	require.NoError(t, err)
+	armoredPriv, err := armorEntityPrivateKey(entity)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	pubPath := writeTemp(t, "mixed_pub.asc", armoredPub)
+	privPath := filepath.Join(dir, "mixed_sec.asc")
+	require.NoError(t, os.WriteFile(privPath, armoredPriv, 0600))
+
+	input := writeTemp(t, "plain.txt", []byte("mixed subkeys"))
+	setGPGKeyringFlags(t, "", "", "", "", pubPath, "mixed@example.com")
+	encFS, err := setupCryptfsForAction(true)
+	require.NoError(t, err)
+	enc, err := encrypt(encFS, input)
+	require.NoError(t, err)
+
+	setGPGKeyringFlags(t, "", "", "", "", privPath, "mixed@example.com")
+	decFS, err := setupCryptfsForAction(false)
+	require.NoError(t, err)
+	dec, err := decrypt(decFS, writeTemp(t, "enc.txt", enc))
+	require.NoError(t, err)
+	require.Equal(t, "mixed subkeys", string(dec))
+}

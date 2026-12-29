@@ -35,7 +35,7 @@ import (
 
 func openGPGKeyringCryptor(keyringPath, keyQuery, passwordFile string, forEncrypt bool) (cryptfs.Cryptor, error) {
 	var password []byte
-	if passwordFile != "" {
+	if !forEncrypt && passwordFile != "" {
 		var err error
 		password, err = readPassword(passwordFile)
 		if err != nil {
@@ -109,7 +109,7 @@ func readKeyringFile(path string) (openpgp.EntityList, error) {
 	}
 	defer cryptfs.Clear(data)
 
-	entities, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(data))
+	entities, err := readArmoredKeyRingAll(data)
 	if err == nil {
 		return entities, nil
 	}
@@ -118,6 +118,51 @@ func readKeyringFile(path string) (openpgp.EntityList, error) {
 		return nil, fmt.Errorf("gpg keyring: read %s: %w", path, binErr)
 	}
 	return entities, nil
+}
+
+// readArmoredKeyRingAll parses every concatenated ASCII-armored block in data.
+// openpgp.ReadArmoredKeyRing stops after the first armor block.
+func readArmoredKeyRingAll(data []byte) (openpgp.EntityList, error) {
+	blocks := splitArmoredBlocks(data)
+	if len(blocks) == 0 {
+		return nil, errors.New("no ASCII-armored blocks found")
+	}
+	var all openpgp.EntityList
+	for _, block := range blocks {
+		entities, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(block))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, entities...)
+	}
+	return all, nil
+}
+
+// splitArmoredBlocks returns sub-slices of data covering each ASCII-armored
+// block from its "-----BEGIN " line through its matching "-----END " line.
+func splitArmoredBlocks(data []byte) [][]byte {
+	var blocks [][]byte
+	offset := 0
+	for offset < len(data) {
+		relBegin := bytes.Index(data[offset:], []byte("-----BEGIN "))
+		if relBegin < 0 {
+			break
+		}
+		begin := offset + relBegin
+		relEnd := bytes.Index(data[begin:], []byte("-----END "))
+		if relEnd < 0 {
+			blocks = append(blocks, data[begin:])
+			break
+		}
+		endLineStart := begin + relEnd
+		end := len(data)
+		if nl := bytes.IndexByte(data[endLineStart:], '\n'); nl >= 0 {
+			end = endLineStart + nl + 1
+		}
+		blocks = append(blocks, data[begin:end])
+		offset = end
+	}
+	return blocks
 }
 
 func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) (openpgp.EntityList, error) {
@@ -146,11 +191,14 @@ func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) 
 	}
 	args = append(args, exportFlag)
 	if keyQuery != "" {
-		args = append(args, keyQuery)
+		args = append(args, "--", keyQuery)
 	}
 
 	cmd := exec.Command(gpgBin, args...)
 	var stdout, stderr bytes.Buffer
+	defer func() {
+		cryptfs.Clear(stdout.Bytes())
+	}()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if !forEncrypt && len(password) > 0 {
@@ -159,9 +207,8 @@ func loadKeyringFromDir(dir, keyQuery string, password []byte, forEncrypt bool) 
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("gpg keyring: gpg %s failed: %w (%s)", exportFlag, err, strings.TrimSpace(stderr.String()))
 	}
-	defer cryptfs.Clear(stdout.Bytes())
 
-	entities, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(stdout.Bytes()))
+	entities, err := readArmoredKeyRingAll(stdout.Bytes())
 	if err != nil {
 		return nil, fmt.Errorf("gpg keyring: parse exported keys: %w", err)
 	}
@@ -244,8 +291,68 @@ func armorEntityPublicKey(entity *openpgp.Entity) ([]byte, error) {
 
 func armorEntityPrivateKey(entity *openpgp.Entity) ([]byte, error) {
 	return armorEncode(openpgp.PrivateKeyType, func(w io.Writer) error {
-		return entity.SerializePrivateWithoutSigning(w, nil)
+		return serializeEntityPrivateWithoutSigning(w, entity)
 	})
+}
+
+// serializeEntityPrivateWithoutSigning writes entity's private primary key and
+// subkeys while preserving public-only subkeys (PrivateKey == nil) as public
+// packets, avoiding the nil-pointer dereference in go-crypto's
+// Entity.SerializePrivateWithoutSigning.
+func serializeEntityPrivateWithoutSigning(w io.Writer, e *openpgp.Entity) error {
+	if e == nil || e.PrivateKey == nil {
+		return errors.New("openpgp: private key is missing")
+	}
+	if err := e.PrivateKey.Serialize(w); err != nil {
+		return err
+	}
+	for _, revocation := range e.Revocations {
+		if err := revocation.Serialize(w); err != nil {
+			return err
+		}
+	}
+	for _, directSignature := range e.Signatures {
+		if err := directSignature.Serialize(w); err != nil {
+			return err
+		}
+	}
+	for _, ident := range e.Identities {
+		if ident == nil || ident.UserId == nil {
+			continue
+		}
+		if err := ident.UserId.Serialize(w); err != nil {
+			return err
+		}
+		for _, sig := range ident.Signatures {
+			if err := sig.Serialize(w); err != nil {
+				return err
+			}
+		}
+	}
+	for _, subkey := range e.Subkeys {
+		if subkey.PrivateKey != nil {
+			if err := subkey.PrivateKey.Serialize(w); err != nil {
+				return err
+			}
+		} else if subkey.PublicKey != nil {
+			if err := subkey.PublicKey.Serialize(w); err != nil {
+				return err
+			}
+		} else {
+			continue
+		}
+		for _, revocation := range subkey.Revocations {
+			if err := revocation.Serialize(w); err != nil {
+				return err
+			}
+		}
+		if subkey.Sig != nil {
+			if err := subkey.Sig.Serialize(w); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func armorEncode(blockType string, serialize func(io.Writer) error) ([]byte, error) {
