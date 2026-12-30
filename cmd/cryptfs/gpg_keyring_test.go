@@ -392,8 +392,29 @@ func TestSplitArmoredBlocks_RejectsMismatchedOrNestedDelimiters(t *testing.T) {
 			{name: "CRLF", data: badCRLF},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				_, readErr := readArmoredKeyRingAll([]byte(tc.data))
+				_, readErr := readKeyringFile(writeTemp(t, "bad.asc", []byte(tc.data)))
 				require.ErrorContains(t, readErr, "mismatched armor end delimiter")
+			})
+		}
+	})
+
+	t.Run("missing blank line before next delimiter", func(t *testing.T) {
+		// A malformed first block must not cause us to select only the second key.
+		noSeparator := strings.Replace(combinedLF, "\n\n", "\n", 1)
+		noEnd := strings.Replace(noSeparator, pubEnd+"\n", "", 1)
+		for _, tc := range []struct {
+			name string
+			data string
+		}{
+			{"end", noSeparator},
+			{"begin", noEnd},
+			{"end CRLF", strings.ReplaceAll(noSeparator, "\n", "\r\n")},
+			{"begin CRLF", strings.ReplaceAll(noEnd, "\n", "\r\n")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				entities, readErr := readKeyringFile(writeTemp(t, "bad.asc", []byte(tc.data)))
+				require.ErrorContains(t, readErr, "missing blank line after armor headers")
+				require.Empty(t, entities)
 			})
 		}
 	})

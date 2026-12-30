@@ -103,6 +103,8 @@ func resolveGPGKeyringPath(keyringPath string) (string, error) {
 	return filepath.Join(home, ".gnupg"), nil
 }
 
+var errNoArmor = errors.New("no ASCII-armored blocks found")
+
 func readKeyringFile(path string) (openpgp.EntityList, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -111,12 +113,11 @@ func readKeyringFile(path string) (openpgp.EntityList, error) {
 	defer cryptfs.Clear(data)
 
 	entities, err := readArmoredKeyRingAll(data)
-	if err == nil {
-		return entities, nil
+	if errors.Is(err, errNoArmor) {
+		entities, err = openpgp.ReadKeyRing(bytes.NewReader(data))
 	}
-	entities, binErr := openpgp.ReadKeyRing(bytes.NewReader(data))
-	if binErr != nil {
-		return nil, fmt.Errorf("gpg keyring: read %s: %w", path, binErr)
+	if err != nil {
+		return nil, fmt.Errorf("gpg keyring: read %s: %w", path, err)
 	}
 	return entities, nil
 }
@@ -129,7 +130,7 @@ func readArmoredKeyRingAll(data []byte) (openpgp.EntityList, error) {
 		return nil, err
 	}
 	if len(blocks) == 0 {
-		return nil, errors.New("no ASCII-armored blocks found")
+		return nil, errNoArmor
 	}
 	var all openpgp.EntityList
 	for _, block := range blocks {
@@ -181,6 +182,10 @@ func splitArmoredBlocks(data []byte) ([][]byte, error) {
 				inHeaders = true
 			}
 		} else if inHeaders {
+			// Never let a later block supply the missing header separator.
+			if isArmorDelimiter(trimmed, beginPrefix, delimSuffix) || isArmorDelimiter(trimmed, endPrefix, delimSuffix) {
+				return nil, errors.New("missing blank line after armor headers")
+			}
 			if len(trimmed) == 0 {
 				inHeaders = false
 			}
