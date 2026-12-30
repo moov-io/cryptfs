@@ -307,6 +307,17 @@ func TestGPGKeyring_PublicOnlySubkeyDoesNotPanic(t *testing.T) {
 	require.Equal(t, "mixed subkeys", string(dec))
 }
 
+func TestGPGKeyring_BinaryUserIDContainingArmorDelimiter(t *testing.T) {
+	entity := newTestEntity(t, "Binary\n-----BEGIN PGP PUBLIC KEY BLOCK-----\nUser", "binary@example.com", "")
+	path := filepath.Join(t.TempDir(), "pubring.gpg")
+	writeBinaryKeyring(t, path, []*openpgp.Entity{entity}, false)
+
+	entities, err := readKeyringFile(path)
+	require.NoError(t, err)
+	require.Len(t, entities, 1)
+	require.Equal(t, entity.PrimaryKey.Fingerprint, entities[0].PrimaryKey.Fingerprint)
+}
+
 func TestGPGKeyring_ArmorHeaderContainingEndDelimiter(t *testing.T) {
 	entity := newTestEntity(t, "Header", "header@example.com", "")
 	pub, err := armorEntityPublicKey(entity)

@@ -112,11 +112,16 @@ func readKeyringFile(path string) (openpgp.EntityList, error) {
 	}
 	defer cryptfs.Clear(data)
 
-	entities, err := readArmoredKeyRingAll(data)
-	if errors.Is(err, errNoArmor) {
-		entities, err = openpgp.ReadKeyRing(bytes.NewReader(data))
+	entities, armorErr := readArmoredKeyRingAll(data)
+	if armorErr == nil {
+		return entities, nil
 	}
+	// A binary keyring can contain a delimiter line in a user ID.
+	entities, err = openpgp.ReadKeyRing(bytes.NewReader(data))
 	if err != nil {
+		if !errors.Is(armorErr, errNoArmor) {
+			err = armorErr
+		}
 		return nil, fmt.Errorf("gpg keyring: read %s: %w", path, err)
 	}
 	return entities, nil
