@@ -50,6 +50,8 @@ Prefer a key file. A key given on the command line is visible in the process lis
 	flagGPGPublicKey    = flag.String("gpg-public-key", "", "Filepath of an ASCII-armored GPG public key used to encrypt")
 	flagGPGPrivateKey   = flag.String("gpg-private-key", "", "Filepath of an ASCII-armored GPG private key used to decrypt")
 	flagGPGPasswordFile = flag.String("gpg-password-file", "", "Filepath of the GPG private key password. Use '-' to read it from stdin.")
+	flagGPGKeyring      = flag.String("gpg-keyring", "", "Filepath of a GPG keyring file or home directory (defaults to GNUPGHOME or ~/.gnupg when -gpg-key is set)")
+	flagGPGKey          = flag.String("gpg-key", "", "Key ID, fingerprint, or user ID substring to select from the GPG keyring")
 )
 
 func main() {
@@ -63,7 +65,7 @@ func main() {
 	var out []byte
 	switch {
 	case *flagDecrypt != "":
-		cc, err := setupCryptfs()
+		cc, err := setupCryptfsForAction(false)
 		if err != nil {
 			log.Fatalf("ERROR creating cryptfs: %v", err)
 		}
@@ -73,7 +75,7 @@ func main() {
 		}
 
 	case *flagEncrypt != "":
-		cc, err := setupCryptfs()
+		cc, err := setupCryptfsForAction(true)
 		if err != nil {
 			log.Fatalf("ERROR creating cryptfs: %v", err)
 		}
@@ -159,20 +161,30 @@ func applyAESKeyFromEnv(flagSet bool) {
 const base64EncodedPrefix = "base64:"
 
 func setupCryptfs() (*cryptfs.FS, error) {
+	return setupCryptfsForAction(*flagEncrypt != "")
+}
+
+func setupCryptfsForAction(forEncrypt bool) (*cryptfs.FS, error) {
 	var cc cryptfs.Cryptor
 	var err error
 
-	useGPG := *flagGPGPublicKey != "" || *flagGPGPrivateKey != "" || *flagGPGPasswordFile != ""
+	useGPGFiles := *flagGPGPublicKey != "" || *flagGPGPrivateKey != ""
+	useGPGKeyring := *flagGPGKeyring != "" || *flagGPGKey != ""
+	useGPG := useGPGFiles || useGPGKeyring || *flagGPGPasswordFile != ""
 
 	switch {
 	case useGPG && *flagAES != "":
 		return nil, errors.New("conflicting keys, use either -aes or the -gpg-* flags")
+	case useGPGFiles && useGPGKeyring:
+		return nil, errors.New("conflicting GPG flags, use either -gpg-public-key/-gpg-private-key or -gpg-keyring/-gpg-key")
+	case useGPGKeyring:
+		cc, err = openGPGKeyringCryptor(*flagGPGKeyring, *flagGPGKey, *flagGPGPasswordFile, forEncrypt)
 	case useGPG:
 		cc, err = openGPGCryptor(*flagGPGPublicKey, *flagGPGPrivateKey, *flagGPGPasswordFile)
 	case *flagAES != "":
 		cc, err = openAESCryptor(*flagAES)
 	default:
-		return nil, errors.New("no key specified, use -aes, -gpg-public-key, -gpg-private-key or set the AES_KEY environment variable")
+		return nil, errors.New("no key specified, use -aes, -gpg-public-key, -gpg-private-key, -gpg-keyring, -gpg-key or set the AES_KEY environment variable")
 	}
 	if err != nil {
 		return nil, err

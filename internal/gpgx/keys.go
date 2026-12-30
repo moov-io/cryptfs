@@ -64,20 +64,30 @@ func decryptPrivateKey(entityList openpgp.EntityList, password []byte) (openpgp.
 	defer memzero.Bytes(pass)
 
 	entity := entityList[0]
+	hasUsableSecretKey := false
 
-	if entity.PrivateKey != nil && len(pass) > 0 {
-		err := entity.PrivateKey.Decrypt(pass)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting private key failed: %w", err)
+	if entity.PrivateKey != nil && !entity.PrivateKey.Dummy() {
+		hasUsableSecretKey = true
+		if len(pass) > 0 {
+			err := entity.PrivateKey.Decrypt(pass)
+			if err != nil {
+				return nil, fmt.Errorf("decrypting private key failed: %w", err)
+			}
 		}
 	}
 	for idx, subkey := range entity.Subkeys {
-		if subkey.PrivateKey != nil && len(pass) > 0 {
-			err := subkey.PrivateKey.Decrypt(pass)
-			if err != nil {
-				return nil, fmt.Errorf("decrypting subkey %d failed: %w", idx, err)
+		if subkey.PrivateKey != nil && !subkey.PrivateKey.Dummy() {
+			hasUsableSecretKey = true
+			if len(pass) > 0 {
+				err := subkey.PrivateKey.Decrypt(pass)
+				if err != nil {
+					return nil, fmt.Errorf("decrypting subkey %d failed: %w", idx, err)
+				}
 			}
 		}
+	}
+	if !hasUsableSecretKey {
+		return nil, errors.New("gpg: no usable private key material found")
 	}
 
 	return entityList, nil
